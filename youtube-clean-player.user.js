@@ -1,13 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.7.1
-// @description  Stop YouTube autoplay while still buffering, lock video quality with fullscreen auto-switch (e.g. 720p normal, 1080p fullscreen), keep playlists and mixes autoplaying, and hide endcards/watermarks.
-// @author       deathline94
-// @license      MIT
-// @copyright    2026, deathline94 (https://github.com/deathline94)
-// @homepageURL  https://github.com/deathline94/youtube-clean-player
-// @supportURL   https://github.com/deathline94/youtube-clean-player/issues
+// @version      1.6.0
+// @description  Pauses video autoplay while allowing buffering, forces unified and fullscreen quality, and hides endcards/watermarks via masthead UI toggles.
 // @match        https://www.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -22,7 +17,6 @@
     targetQuality: 'hd1080',
     fullscreenQuality: 'hd1080',
     pauseAutoplay: true,
-    allowPlaylistAutoplay: true,
     hideEndCards: true,
     hideWatermark: true,
   };
@@ -67,10 +61,6 @@
         typeof src.pauseAutoplay === 'boolean'
           ? src.pauseAutoplay
           : DEFAULT_CONFIG.pauseAutoplay,
-      allowPlaylistAutoplay:
-        typeof src.allowPlaylistAutoplay === 'boolean'
-          ? src.allowPlaylistAutoplay
-          : DEFAULT_CONFIG.allowPlaylistAutoplay,
       hideEndCards:
         typeof src.hideEndCards === 'boolean'
           ? src.hideEndCards
@@ -108,35 +98,12 @@
   let preFullscreenQuality = null;
   let wasFullscreen = false;
   let qualityRetryTimer = null;
-  let playlistAdvanceTimer = null;
-  let nativeRetryTimer = null;
-  let lastNativeRetry = { url: '', ts: 0 };
   let observedTarget = null;
 
   const isWatchPage = () =>
     location.pathname === '/watch' || location.pathname.startsWith('/live/');
 
   const getPlayer = () => document.getElementById('movie_player');
-
-  const getCurrentListId = () => new URLSearchParams(location.search).get('list') || null;
-
-  const isPlaylistOrMix = () => Boolean(getCurrentListId());
-
-  const shouldBlockAutoplay = () =>
-    config.pauseAutoplay && !(config.allowPlaylistAutoplay && isPlaylistOrMix());
-
-  const canAdvancePlaylist = (player) => {
-    if (!player || typeof player.nextVideo !== 'function') return false;
-    const listId = getCurrentListId();
-    if (!listId) return false;
-    if (listId.startsWith('RD')) return true; // Mixes are dynamic/infinite
-    const list = typeof player.getPlaylist === 'function' ? player.getPlaylist() : null;
-    const idx = typeof player.getPlaylistIndex === 'function' ? player.getPlaylistIndex() : -1;
-    if (Array.isArray(list) && list.length > 0 && typeof idx === 'number' && idx >= 0) {
-      return idx < list.length - 1;
-    }
-    return true;
-  };
 
   const isPlayerFullscreen = () =>
     Boolean(document.fullscreenElement || document.mozFullScreenElement);
@@ -172,8 +139,6 @@
       qualityAppliedTarget = null;
       preFullscreenQuality = null;
       clearInterval(qualityRetryTimer);
-      clearTimeout(playlistAdvanceTimer);
-      playlistAdvanceTimer = null;
       return;
     }
     const vid = getCurrentVideoId(player);
@@ -183,8 +148,6 @@
       qualityAppliedForId = null;
       qualityAppliedTarget = null;
       preFullscreenQuality = null;
-      clearTimeout(playlistAdvanceTimer);
-      playlistAdvanceTimer = null;
     }
   };
 
@@ -406,7 +369,7 @@
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function (...args) {
     if (
-      shouldBlockAutoplay() &&
+      config.pauseAutoplay &&
       isWatchPage() &&
       this.closest('#movie_player')
     ) {
@@ -514,7 +477,7 @@
       syncVideoState(player);
       applyQuality(false);
 
-      if (shouldBlockAutoplay() && !userInitiatedPlay) {
+      if (config.pauseAutoplay && !userInitiatedPlay) {
         if (typeof player.pauseVideo === 'function') {
           player.pauseVideo();
         }
@@ -522,166 +485,6 @@
     },
     true
   );
-
-  // Fallback to advance stalled playlist/mix playback (e.g. throttled background tabs)
-  document.addEventListener(
-    'ended',
-    (e) => {
-      const target = e.target;
-      if (!(target instanceof HTMLVideoElement)) return;
-      const player = target.closest('#movie_player');
-      if (!player || !isWatchPage() || !config.allowPlaylistAutoplay || !isPlaylistOrMix()) {
-        return;
-      }
-
-      const endedVideoId = activeVideoId || getCurrentVideoId(player);
-      clearTimeout(playlistAdvanceTimer);
-      playlistAdvanceTimer = setTimeout(() => {
-        playlistAdvanceTimer = null;
-        if (!isWatchPage() || !config.allowPlaylistAutoplay || !isPlaylistOrMix()) return;
-        const currentPlayer = getPlayer();
-        if (!currentPlayer) return;
-        if (endedVideoId && getCurrentVideoId(currentPlayer) !== endedVideoId) return;
-        if (
-          typeof currentPlayer.getPlayerState === 'function' &&
-          currentPlayer.getPlayerState() !== 0
-        ) {
-          return;
-        }
-        if (canAdvancePlaylist(currentPlayer)) {
-          currentPlayer.nextVideo();
-        }
-      }, 5000);
-    },
-    true
-  );
-
-  // 4b. Transparently retry transient youtubei SPA fetch drops and click native Retry if needed
-  const RETRYABLE_YT_RE = /\/youtubei\/v1\/(get_watch|next|search|browse|player)\b/;
-  const RETRYABLE_STATUSES = new Set([408, 502, 503, 504]);
-  const FETCH_RETRY_DELAYS = [300, 900];
-
-  const delayWithSignal = (ms, signal) =>
-    new Promise((resolve, reject) => {
-      if (signal && signal.aborted) {
-        reject(new DOMException('Aborted', 'AbortError'));
-        return;
-      }
-      const onAbort = () => {
-        clearTimeout(timer);
-        reject(new DOMException('Aborted', 'AbortError'));
-      };
-      const timer = setTimeout(() => {
-        if (signal) signal.removeEventListener('abort', onAbort);
-        resolve();
-      }, ms);
-      if (signal) signal.addEventListener('abort', onAbort, { once: true });
-    });
-
-  const scheduleNativeRetryFallback = () => {
-    clearTimeout(nativeRetryTimer);
-    nativeRetryTimer = setTimeout(() => {
-      nativeRetryTimer = null;
-      if (navigator.onLine === false) return;
-
-      const now = Date.now();
-      if (lastNativeRetry.url === location.href && now - lastNativeRetry.ts < 15000) return;
-
-      const promos = document.querySelectorAll(
-        'ytd-background-promo-renderer, ytd-offline-promo-renderer'
-      );
-      for (const promo of promos) {
-        if (promo.closest('tp-yt-paper-dialog')) continue;
-        if (promo.getBoundingClientRect().height <= 0) continue;
-
-        const text = (promo.innerText || promo.textContent || '').toLowerCase();
-        if (!text.includes('connect to the internet') && !text.includes("you're offline")) {
-          continue;
-        }
-
-        const visibleButtons = Array.from(promo.querySelectorAll('button')).filter(
-          (btn) => btn.getBoundingClientRect().height > 0
-        );
-        const retryBtn =
-          visibleButtons.find((btn) =>
-            /retry/i.test((btn.innerText || btn.textContent || '').trim())
-          ) || visibleButtons[0];
-
-        if (retryBtn) {
-          lastNativeRetry = { url: location.href, ts: now };
-          retryBtn.click();
-          return;
-        }
-      }
-    }, 1500);
-  };
-
-  if (typeof window.fetch === 'function') {
-    const origFetch = window.fetch.bind(window);
-    window.fetch = async function (input, init) {
-      const isReq = input instanceof Request;
-      const url = isReq
-        ? input.url
-        : input instanceof URL
-          ? input.href
-          : String(input || '');
-
-      if (!RETRYABLE_YT_RE.test(url)) {
-        return origFetch(input, init);
-      }
-
-      const nonReplayableBody =
-        !isReq &&
-        init &&
-        init.body &&
-        typeof ReadableStream !== 'undefined' &&
-        init.body instanceof ReadableStream;
-      if (nonReplayableBody) {
-        return origFetch(input, init);
-      }
-
-      const signal = (init && init.signal) || (isReq ? input.signal : null);
-      for (let attempt = 0; attempt <= FETCH_RETRY_DELAYS.length; attempt++) {
-        let arg = input;
-        if (isReq && attempt < FETCH_RETRY_DELAYS.length) {
-          try {
-            arg = input.clone();
-          } catch (_) {
-            return origFetch(input, init);
-          }
-        }
-
-        try {
-          const res = await origFetch(arg, init);
-          const isRetryableStatus = RETRYABLE_STATUSES.has(res.status);
-          if (
-            !isRetryableStatus ||
-            attempt === FETCH_RETRY_DELAYS.length ||
-            (signal && signal.aborted) ||
-            navigator.onLine === false
-          ) {
-            if (isRetryableStatus && attempt === FETCH_RETRY_DELAYS.length) {
-              scheduleNativeRetryFallback();
-            }
-            return res;
-          }
-          if (res.body && typeof res.body.cancel === 'function') {
-            res.body.cancel().catch(() => {});
-          }
-        } catch (err) {
-          if ((signal && signal.aborted) || err?.name === 'AbortError' || navigator.onLine === false) {
-            throw err;
-          }
-          if (attempt === FETCH_RETRY_DELAYS.length) {
-            scheduleNativeRetryFallback();
-            throw err;
-          }
-        }
-
-        await delayWithSignal(FETCH_RETRY_DELAYS[attempt], signal);
-      }
-    };
-  }
 
   // Re-enforce quality when a throttled background tab becomes visible
   document.addEventListener('visibilitychange', () => {
@@ -809,7 +612,6 @@
 
     const toggles = [
       { key: 'pauseAutoplay', label: 'Pause video autoplay' },
-      { key: 'allowPlaylistAutoplay', label: 'Autoplay playlists & mixes' },
       { key: 'hideEndCards', label: 'Hide video endcards', onToggle: updateCleanPlayerCSS },
       { key: 'hideWatermark', label: 'Hide channel watermark', onToggle: updateCleanPlayerCSS },
     ];
@@ -1010,10 +812,6 @@
 
   window.addEventListener('yt-navigate-start', () => {
     clearInterval(qualityRetryTimer);
-    clearTimeout(playlistAdvanceTimer);
-    playlistAdvanceTimer = null;
-    clearTimeout(nativeRetryTimer);
-    nativeRetryTimer = null;
   });
 
   window.addEventListener('yt-navigate-finish', () => {
