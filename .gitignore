@@ -1,0 +1,6 @@
+backups/
+checkpoints/
+verify.py
+verify_playlists.py
+__pycache__/
+*.bak
