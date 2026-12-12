@@ -1,13 +1,17 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.7.0
-// @description  Stop YouTube autoplay while still buffering, lock video quality with fullscreen auto-switch (e.g. 720p normal, 1080p fullscreen), keep playlists and mixes autoplaying, and hide endcards/watermarks.
+// @version      1.7.1
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, hide endcards, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
 // @homepageURL  https://github.com/deathline94/youtube-clean-player
 // @supportURL   https://github.com/deathline94/youtube-clean-player/issues
+// @icon         https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/icon.png
+// @updateURL    https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/youtube-clean-player.user.js
+// @downloadURL  https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/youtube-clean-player.user.js
+// @compatible   firefox Violentmonkey (tested), Tampermonkey
 // @match        https://www.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -642,7 +646,7 @@
 
     const header = document.createElement('div');
     header.className = 'ytcp-header';
-    header.textContent = 'Player & Feed Tweaks';
+    header.textContent = 'Clean Player';
     panel.appendChild(header);
 
     panel.appendChild(
@@ -737,8 +741,8 @@
     const btn = document.createElement('button');
     btn.id = 'ytcp-trigger-btn';
     btn.type = 'button';
-    btn.title = 'Player & Feed Tweaks';
-    btn.setAttribute('aria-label', 'Player & Feed Tweaks');
+    btn.title = 'Clean Player';
+    btn.setAttribute('aria-label', 'Clean Player');
     btn.setAttribute('aria-expanded', 'false');
     btn.appendChild(createSlidersIcon());
 
