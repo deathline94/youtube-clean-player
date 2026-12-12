@@ -12,7 +12,8 @@ Install with Violentmonkey or Tampermonkey directly from the raw script:
 
 ## What it does
 
-- Pauses video autoplay while still letting the video buffer in the background, so when you hit play it starts right away.
+- Pauses video autoplay on normal videos and livestreams while still letting the video buffer in the background, so when you hit play it starts right away.
+- Keeps playlists and YouTube mixes autoplaying and moving to the next video normally (you can toggle this off if you want playlists paused too).
 - Forces a default video quality (8K, 4K, 1440p, 1080p, 720p, or 480p) and falls back to the highest available resolution if a video doesn't have your target quality.
 - Auto switches to a separate quality when you enter fullscreen and goes back to your previous quality when you exit. For example, 720p in regular view and 1080p in fullscreen. If you manually change quality in the YouTube gear menu before going fullscreen, it remembers that and switches back to it when you exit.
 - Hides video endcards, info card teasers, and the channel watermark overlay with plain CSS.

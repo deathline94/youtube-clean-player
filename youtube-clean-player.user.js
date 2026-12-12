@@ -1,8 +1,13 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.6.0
-// @description  Pauses video autoplay while allowing buffering, forces unified and fullscreen quality, and hides endcards/watermarks via masthead UI toggles.
+// @version      1.7.0
+// @description  Stop YouTube autoplay while still buffering, lock video quality with fullscreen auto-switch (e.g. 720p normal, 1080p fullscreen), keep playlists and mixes autoplaying, and hide endcards/watermarks.
+// @author       deathline94
+// @license      MIT
+// @copyright    2026, deathline94 (https://github.com/deathline94)
+// @homepageURL  https://github.com/deathline94/youtube-clean-player
+// @supportURL   https://github.com/deathline94/youtube-clean-player/issues
 // @match        https://www.youtube.com/*
 // @run-at       document-start
 // @grant        none
@@ -17,6 +22,7 @@
     targetQuality: 'hd1080',
     fullscreenQuality: 'hd1080',
     pauseAutoplay: true,
+    allowPlaylistAutoplay: true,
     hideEndCards: true,
     hideWatermark: true,
   };
@@ -61,6 +67,10 @@
         typeof src.pauseAutoplay === 'boolean'
           ? src.pauseAutoplay
           : DEFAULT_CONFIG.pauseAutoplay,
+      allowPlaylistAutoplay:
+        typeof src.allowPlaylistAutoplay === 'boolean'
+          ? src.allowPlaylistAutoplay
+          : DEFAULT_CONFIG.allowPlaylistAutoplay,
       hideEndCards:
         typeof src.hideEndCards === 'boolean'
           ? src.hideEndCards
@@ -98,12 +108,33 @@
   let preFullscreenQuality = null;
   let wasFullscreen = false;
   let qualityRetryTimer = null;
+  let playlistAdvanceTimer = null;
   let observedTarget = null;
 
   const isWatchPage = () =>
     location.pathname === '/watch' || location.pathname.startsWith('/live/');
 
   const getPlayer = () => document.getElementById('movie_player');
+
+  const getCurrentListId = () => new URLSearchParams(location.search).get('list') || null;
+
+  const isPlaylistOrMix = () => Boolean(getCurrentListId());
+
+  const shouldBlockAutoplay = () =>
+    config.pauseAutoplay && !(config.allowPlaylistAutoplay && isPlaylistOrMix());
+
+  const canAdvancePlaylist = (player) => {
+    if (!player || typeof player.nextVideo !== 'function') return false;
+    const listId = getCurrentListId();
+    if (!listId) return false;
+    if (listId.startsWith('RD')) return true; // Mixes are dynamic/infinite
+    const list = typeof player.getPlaylist === 'function' ? player.getPlaylist() : null;
+    const idx = typeof player.getPlaylistIndex === 'function' ? player.getPlaylistIndex() : -1;
+    if (Array.isArray(list) && list.length > 0 && typeof idx === 'number' && idx >= 0) {
+      return idx < list.length - 1;
+    }
+    return true;
+  };
 
   const isPlayerFullscreen = () =>
     Boolean(document.fullscreenElement || document.mozFullScreenElement);
@@ -139,6 +170,8 @@
       qualityAppliedTarget = null;
       preFullscreenQuality = null;
       clearInterval(qualityRetryTimer);
+      clearTimeout(playlistAdvanceTimer);
+      playlistAdvanceTimer = null;
       return;
     }
     const vid = getCurrentVideoId(player);
@@ -148,6 +181,8 @@
       qualityAppliedForId = null;
       qualityAppliedTarget = null;
       preFullscreenQuality = null;
+      clearTimeout(playlistAdvanceTimer);
+      playlistAdvanceTimer = null;
     }
   };
 
@@ -369,7 +404,7 @@
   const origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function (...args) {
     if (
-      config.pauseAutoplay &&
+      shouldBlockAutoplay() &&
       isWatchPage() &&
       this.closest('#movie_player')
     ) {
@@ -477,11 +512,44 @@
       syncVideoState(player);
       applyQuality(false);
 
-      if (config.pauseAutoplay && !userInitiatedPlay) {
+      if (shouldBlockAutoplay() && !userInitiatedPlay) {
         if (typeof player.pauseVideo === 'function') {
           player.pauseVideo();
         }
       }
+    },
+    true
+  );
+
+  // Fallback to advance stalled playlist/mix playback (e.g. throttled background tabs)
+  document.addEventListener(
+    'ended',
+    (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLVideoElement)) return;
+      const player = target.closest('#movie_player');
+      if (!player || !isWatchPage() || !config.allowPlaylistAutoplay || !isPlaylistOrMix()) {
+        return;
+      }
+
+      const endedVideoId = activeVideoId || getCurrentVideoId(player);
+      clearTimeout(playlistAdvanceTimer);
+      playlistAdvanceTimer = setTimeout(() => {
+        playlistAdvanceTimer = null;
+        if (!isWatchPage() || !config.allowPlaylistAutoplay || !isPlaylistOrMix()) return;
+        const currentPlayer = getPlayer();
+        if (!currentPlayer) return;
+        if (endedVideoId && getCurrentVideoId(currentPlayer) !== endedVideoId) return;
+        if (
+          typeof currentPlayer.getPlayerState === 'function' &&
+          currentPlayer.getPlayerState() !== 0
+        ) {
+          return;
+        }
+        if (canAdvancePlaylist(currentPlayer)) {
+          currentPlayer.nextVideo();
+        }
+      }, 5000);
     },
     true
   );
@@ -612,6 +680,7 @@
 
     const toggles = [
       { key: 'pauseAutoplay', label: 'Pause video autoplay' },
+      { key: 'allowPlaylistAutoplay', label: 'Autoplay playlists & mixes' },
       { key: 'hideEndCards', label: 'Hide video endcards', onToggle: updateCleanPlayerCSS },
       { key: 'hideWatermark', label: 'Hide channel watermark', onToggle: updateCleanPlayerCSS },
     ];
@@ -812,6 +881,8 @@
 
   window.addEventListener('yt-navigate-start', () => {
     clearInterval(qualityRetryTimer);
+    clearTimeout(playlistAdvanceTimer);
+    playlistAdvanceTimer = null;
   });
 
   window.addEventListener('yt-navigate-finish', () => {
