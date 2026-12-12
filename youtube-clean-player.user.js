@@ -8,7 +8,7 @@
 // @copyright    2026, deathline94 (https://github.com/deathline94)
 // @homepageURL  https://github.com/deathline94/youtube-clean-player
 // @supportURL   https://github.com/deathline94/youtube-clean-player/issues
-// @icon         https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/icon.png
+// @icon         https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/icon.svg
 // @updateURL    https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/youtube-clean-player.user.js
 // @downloadURL  https://raw.githubusercontent.com/deathline94/youtube-clean-player/main/youtube-clean-player.user.js
 // @compatible   firefox Violentmonkey (tested), Tampermonkey
