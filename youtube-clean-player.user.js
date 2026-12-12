@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.7.0
+// @version      1.7.1
 // @description  Stop YouTube autoplay while still buffering, lock video quality with fullscreen auto-switch (e.g. 720p normal, 1080p fullscreen), keep playlists and mixes autoplaying, and hide endcards/watermarks.
 // @author       deathline94
 // @license      MIT
@@ -109,6 +109,8 @@
   let wasFullscreen = false;
   let qualityRetryTimer = null;
   let playlistAdvanceTimer = null;
+  let nativeRetryTimer = null;
+  let lastNativeRetry = { url: '', ts: 0 };
   let observedTarget = null;
 
   const isWatchPage = () =>
@@ -549,10 +551,137 @@
         if (canAdvancePlaylist(currentPlayer)) {
           currentPlayer.nextVideo();
         }
-      }, 1500);
+      }, 5000);
     },
     true
   );
+
+  // 4b. Transparently retry transient youtubei SPA fetch drops and click native Retry if needed
+  const RETRYABLE_YT_RE = /\/youtubei\/v1\/(get_watch|next|search|browse|player)\b/;
+  const RETRYABLE_STATUSES = new Set([408, 502, 503, 504]);
+  const FETCH_RETRY_DELAYS = [300, 900];
+
+  const delayWithSignal = (ms, signal) =>
+    new Promise((resolve, reject) => {
+      if (signal && signal.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      const timer = setTimeout(() => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        resolve();
+      }, ms);
+      if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+
+  const scheduleNativeRetryFallback = () => {
+    clearTimeout(nativeRetryTimer);
+    nativeRetryTimer = setTimeout(() => {
+      nativeRetryTimer = null;
+      if (navigator.onLine === false) return;
+
+      const now = Date.now();
+      if (lastNativeRetry.url === location.href && now - lastNativeRetry.ts < 15000) return;
+
+      const promos = document.querySelectorAll(
+        'ytd-background-promo-renderer, ytd-offline-promo-renderer'
+      );
+      for (const promo of promos) {
+        if (promo.closest('tp-yt-paper-dialog')) continue;
+        if (promo.getBoundingClientRect().height <= 0) continue;
+
+        const text = (promo.innerText || promo.textContent || '').toLowerCase();
+        if (!text.includes('connect to the internet') && !text.includes("you're offline")) {
+          continue;
+        }
+
+        const visibleButtons = Array.from(promo.querySelectorAll('button')).filter(
+          (btn) => btn.getBoundingClientRect().height > 0
+        );
+        const retryBtn =
+          visibleButtons.find((btn) =>
+            /retry/i.test((btn.innerText || btn.textContent || '').trim())
+          ) || visibleButtons[0];
+
+        if (retryBtn) {
+          lastNativeRetry = { url: location.href, ts: now };
+          retryBtn.click();
+          return;
+        }
+      }
+    }, 1500);
+  };
+
+  if (typeof window.fetch === 'function') {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+      const isReq = input instanceof Request;
+      const url = isReq
+        ? input.url
+        : input instanceof URL
+          ? input.href
+          : String(input || '');
+
+      if (!RETRYABLE_YT_RE.test(url)) {
+        return origFetch(input, init);
+      }
+
+      const nonReplayableBody =
+        !isReq &&
+        init &&
+        init.body &&
+        typeof ReadableStream !== 'undefined' &&
+        init.body instanceof ReadableStream;
+      if (nonReplayableBody) {
+        return origFetch(input, init);
+      }
+
+      const signal = (init && init.signal) || (isReq ? input.signal : null);
+      for (let attempt = 0; attempt <= FETCH_RETRY_DELAYS.length; attempt++) {
+        let arg = input;
+        if (isReq && attempt < FETCH_RETRY_DELAYS.length) {
+          try {
+            arg = input.clone();
+          } catch (_) {
+            return origFetch(input, init);
+          }
+        }
+
+        try {
+          const res = await origFetch(arg, init);
+          const isRetryableStatus = RETRYABLE_STATUSES.has(res.status);
+          if (
+            !isRetryableStatus ||
+            attempt === FETCH_RETRY_DELAYS.length ||
+            (signal && signal.aborted) ||
+            navigator.onLine === false
+          ) {
+            if (isRetryableStatus && attempt === FETCH_RETRY_DELAYS.length) {
+              scheduleNativeRetryFallback();
+            }
+            return res;
+          }
+          if (res.body && typeof res.body.cancel === 'function') {
+            res.body.cancel().catch(() => {});
+          }
+        } catch (err) {
+          if ((signal && signal.aborted) || err?.name === 'AbortError' || navigator.onLine === false) {
+            throw err;
+          }
+          if (attempt === FETCH_RETRY_DELAYS.length) {
+            scheduleNativeRetryFallback();
+            throw err;
+          }
+        }
+
+        await delayWithSignal(FETCH_RETRY_DELAYS[attempt], signal);
+      }
+    };
+  }
 
   // Re-enforce quality when a throttled background tab becomes visible
   document.addEventListener('visibilitychange', () => {
@@ -883,6 +1012,8 @@
     clearInterval(qualityRetryTimer);
     clearTimeout(playlistAdvanceTimer);
     playlistAdvanceTimer = null;
+    clearTimeout(nativeRetryTimer);
+    nativeRetryTimer = null;
   });
 
   window.addEventListener('yt-navigate-finish', () => {
