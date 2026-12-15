@@ -29,6 +29,8 @@ or [Tampermonkey](https://www.tampermonkey.net/). Then install the script:
   set manually in the gear menu before going fullscreen.
 - Hides endcards, info card teasers and the channel watermark with plain
   CSS. Each one has its own toggle.
+- Hides Shorts shelves and Short cards on the homepage and in search results
+  with pure CSS.
 - Settings live in localStorage and sync live across open YouTube tabs.
 
 ![Settings panel](https://greasyfork.s3.us-east-2.amazonaws.com/6f5yo97oc9toojxf0yhz9t4s5nm9)

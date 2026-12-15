@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.7.1
-// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, hide endcards, info cards and channel watermark. Lightweight, no bloat.
+// @version      1.8.0
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, hide Shorts, endcards, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
@@ -29,6 +29,7 @@
     allowPlaylistAutoplay: true,
     hideEndCards: true,
     hideWatermark: true,
+    hideShorts: true,
   };
 
   const QUALITY_OPTIONS = [
@@ -83,6 +84,10 @@
         typeof src.hideWatermark === 'boolean'
           ? src.hideWatermark
           : DEFAULT_CONFIG.hideWatermark,
+      hideShorts:
+        typeof src.hideShorts === 'boolean'
+          ? src.hideShorts
+          : DEFAULT_CONFIG.hideShorts,
     };
   };
 
@@ -231,6 +236,28 @@
           display: none !important;
           visibility: hidden !important;
           pointer-events: none !important;
+        }
+      `);
+    }
+
+    if (config.hideShorts) {
+      rules.push(`
+        ytd-browse[page-subtype="home"] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+        ytd-browse[page-subtype="home"] ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+        ytd-browse[page-subtype="home"] ytd-rich-section-renderer:has(grid-shelf-view-model a[href^="/shorts/"]),
+        ytd-browse[page-subtype="home"] ytd-rich-shelf-renderer[is-shorts],
+        ytd-browse[page-subtype="home"] ytd-reel-shelf-renderer,
+        ytd-browse[page-subtype="home"] ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+        ytd-browse[page-subtype="home"] ytd-rich-item-renderer:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+        ytd-search ytd-reel-shelf-renderer,
+        ytd-search grid-shelf-view-model:has(a[href^="/shorts/"]),
+        ytd-search grid-shelf-view-model:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2),
+        ytd-search ytd-video-renderer:has(a[href^="/shorts/"]),
+        ytd-search ytd-video-renderer:has(ytd-thumbnail-overlay-time-status-renderer[overlay-style="SHORTS"]),
+        ytd-search yt-lockup-view-model:has(a[href^="/shorts/"]),
+        ytd-search ytm-shorts-lockup-view-model,
+        ytd-search ytm-shorts-lockup-view-model-v2 {
+          display: none !important;
         }
       `);
     }
@@ -687,6 +714,7 @@
       { key: 'allowPlaylistAutoplay', label: 'Autoplay playlists & mixes' },
       { key: 'hideEndCards', label: 'Hide video endcards', onToggle: updateCleanPlayerCSS },
       { key: 'hideWatermark', label: 'Hide channel watermark', onToggle: updateCleanPlayerCSS },
+      { key: 'hideShorts', label: 'Hide Shorts (home & search)', onToggle: updateCleanPlayerCSS },
     ];
 
     for (const item of toggles) {
