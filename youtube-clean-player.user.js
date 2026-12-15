@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.8.0
-// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, hide Shorts, endcards, info cards and channel watermark. Lightweight, no bloat.
+// @version      1.9.0
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts, endcards, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
@@ -30,6 +30,7 @@
     hideEndCards: true,
     hideWatermark: true,
     hideShorts: true,
+    videosPerRow: 'default',
   };
 
   const QUALITY_OPTIONS = [
@@ -46,6 +47,18 @@
     ...QUALITY_OPTIONS,
   ];
 
+  const GRID_ROW_OPTIONS = [
+    { value: 'default', label: 'Default' },
+    { value: '3', label: '3' },
+    { value: '4', label: '4' },
+    { value: '5', label: '5' },
+    { value: '6', label: '6' },
+    { value: '7', label: '7' },
+    { value: '8', label: '8' },
+  ];
+
+  const GRID_ROW_VALUES = GRID_ROW_OPTIONS.map((o) => o.value);
+
   const QUALITY_LADDER = [
     'highres',
     'hd2160',
@@ -60,6 +73,7 @@
 
   const sanitizeConfig = (raw) => {
     const src = raw && typeof raw === 'object' ? raw : {};
+    const rawRows = src.videosPerRow == null ? '' : String(src.videosPerRow);
     return {
       targetQuality: QUALITY_LADDER.includes(src.targetQuality)
         ? src.targetQuality
@@ -88,6 +102,9 @@
         typeof src.hideShorts === 'boolean'
           ? src.hideShorts
           : DEFAULT_CONFIG.hideShorts,
+      videosPerRow: GRID_ROW_VALUES.includes(rawRows)
+        ? rawRows
+        : DEFAULT_CONFIG.videosPerRow,
     };
   };
 
@@ -258,6 +275,14 @@
         ytd-search ytm-shorts-lockup-view-model,
         ytd-search ytm-shorts-lockup-view-model-v2 {
           display: none !important;
+        }
+      `);
+    }
+
+    if (config.videosPerRow !== 'default' && GRID_ROW_VALUES.includes(config.videosPerRow)) {
+      rules.push(`
+        ytd-rich-grid-renderer {
+          --ytd-rich-grid-items-per-row: ${config.videosPerRow} !important;
         }
       `);
     }
@@ -632,8 +657,17 @@
     const fullscreenSelect = document.getElementById('ytcp-fullscreen-quality-select');
     if (fullscreenSelect) fullscreenSelect.value = config.fullscreenQuality;
 
+    const videosPerRowSelect = document.getElementById('ytcp-videos-per-row-select');
+    if (videosPerRowSelect) videosPerRowSelect.value = config.videosPerRow;
+
     for (const key of Object.keys(DEFAULT_CONFIG)) {
-      if (key === 'targetQuality' || key === 'fullscreenQuality') continue;
+      if (
+        key === 'targetQuality' ||
+        key === 'fullscreenQuality' ||
+        key === 'videosPerRow'
+      ) {
+        continue;
+      }
       const checkbox = document.getElementById(`ytcp-toggle-${key}`);
       if (checkbox) checkbox.checked = Boolean(config[key]);
     }
@@ -705,6 +739,20 @@
           if (isPlayerFullscreen()) {
             applyQuality(true);
           }
+        }
+      )
+    );
+
+    panel.appendChild(
+      buildSelectRow(
+        'ytcp-videos-per-row-select',
+        'Videos per row',
+        GRID_ROW_OPTIONS,
+        config.videosPerRow,
+        (value) => {
+          config.videosPerRow = value;
+          saveConfig();
+          updateCleanPlayerCSS();
         }
       )
     );

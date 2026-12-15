@@ -31,6 +31,8 @@ or [Tampermonkey](https://www.tampermonkey.net/). Then install the script:
   CSS. Each one has its own toggle.
 - Hides Shorts shelves and Short cards on the homepage and in search results
   with pure CSS.
+- Lets you set how many videos appear per row on grid feeds (3 to 8, or YouTube's
+  default) with pure CSS.
 - Settings live in localStorage and sync live across open YouTube tabs.
 
 ![Settings panel](https://greasyfork.s3.us-east-2.amazonaws.com/6f5yo97oc9toojxf0yhz9t4s5nm9)
