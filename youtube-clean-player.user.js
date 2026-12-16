@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.9.0
-// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts, endcards, info cards and channel watermark. Lightweight, no bloat.
+// @version      1.9.1
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide endcards, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
