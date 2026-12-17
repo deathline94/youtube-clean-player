@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.9.2
-// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts from search/homepage, endcards, info cards and channel watermark. Lightweight, no bloat.
+// @version      1.10.0
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts from search/homepage, members-only and premium content, endcards, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
@@ -30,6 +30,7 @@
     hideEndCards: true,
     hideWatermark: true,
     hideShorts: true,
+    hidePremium: true,
     videosPerRow: 'default',
   };
 
@@ -102,6 +103,10 @@
         typeof src.hideShorts === 'boolean'
           ? src.hideShorts
           : DEFAULT_CONFIG.hideShorts,
+      hidePremium:
+        typeof src.hidePremium === 'boolean'
+          ? src.hidePremium
+          : DEFAULT_CONFIG.hidePremium,
       videosPerRow: GRID_ROW_VALUES.includes(rawRows)
         ? rawRows
         : DEFAULT_CONFIG.videosPerRow,
@@ -274,6 +279,78 @@
         ytd-search yt-lockup-view-model:has(a[href^="/shorts/"]),
         ytd-search ytm-shorts-lockup-view-model,
         ytd-search ytm-shorts-lockup-view-model-v2 {
+          display: none !important;
+        }
+      `);
+    }
+
+    if (config.hidePremium) {
+      const paidBadge = [
+        '.badge-style-type-members-only',
+        '.badge-style-type-premium',
+        '.badge-style-type-ypc',
+        '.badge-style-type-ypc-green',
+        '.badge-style-type-ypc-transparent',
+        '.ytBadgeShapeMembership',
+        '.ytBadgeShapeCommerce',
+        '.ytBadgeShapePremium',
+        '.ytBadgeShapeSale',
+        '.yt-badge-shape--membership',
+        '.yt-badge-shape--commerce',
+        '.yt-badge-shape--premium',
+        '.yt-badge-shape--sale',
+        'ytd-sponsors-only-badge-renderer',
+        '.ytdBackstageLockedPostViewModelMembersOnlyBadge',
+        ':is(badge-shape, yt-badge-view-model, ytd-badge-supported-renderer):is([aria-label="Members only" i], [aria-label*="Members first" i], [aria-label*="Buy or rent" i])',
+        ':is(badge-shape, yt-badge-view-model, ytd-badge-supported-renderer) :is([aria-label="Members only" i], [aria-label*="Members first" i], [aria-label*="Buy or rent" i])',
+      ].join(', ');
+
+      const cardContainers = [
+        'ytd-rich-item-renderer',
+        'ytd-compact-video-renderer',
+        'yt-lockup-view-model',
+        'ytd-video-renderer',
+        'ytd-grid-video-renderer',
+        'ytd-playlist-video-renderer',
+        'ytd-backstage-post-thread-renderer',
+        'ytd-compact-show-renderer',
+      ].join(', ');
+
+      const premiumShelfContent = [
+        'a[href*="/channel_memberships"]',
+        'a[href*="/paid_memberships"]',
+        'a[href*="/memberships"]',
+        'a[href^="/premium"]',
+        'a[href*="/feed/storefront"]',
+        'a[href*="/feed/movies"]',
+        'ytd-movie-renderer',
+        'ytd-grid-movie-renderer',
+        '.ytdSponsorshipsScrollableShelfHost',
+        '.ytSponsorshipsChannelUpsellViewModelHost',
+        '.ytPremiumSpotlightBannerRendererHost',
+        'ytd-primetime-promo-renderer',
+        'ytd-banner-promo-renderer',
+        'ytd-brand-video-shelf-renderer',
+        'ytd-brand-video-singleton-renderer',
+      ].join(', ');
+
+      rules.push(`
+        :is(${cardContainers}):has(${paidBadge}),
+        ytd-rich-section-renderer:has(${paidBadge}),
+        :is(ytd-rich-section-renderer, ytd-rich-shelf-renderer, ytd-shelf-renderer, grid-shelf-view-model):has(${premiumShelfContent}),
+        ytd-movie-renderer,
+        ytd-compact-movie-renderer,
+        ytd-grid-movie-renderer,
+        ytd-mealbar-promo-renderer,
+        ytd-primetime-promo-renderer,
+        ytd-banner-promo-renderer,
+        ytd-ypc-offer-promo-renderer,
+        ytd-brand-video-shelf-renderer,
+        ytd-brand-video-singleton-renderer,
+        .ytPremiumSpotlightBannerRendererHost,
+        .ytSponsorshipsChannelUpsellViewModelHost,
+        .ytdSponsorshipsScrollableShelfHost,
+        ytd-statement-banner-renderer:has(a[href*="/premium"], a[href*="/paid_memberships"]) {
           display: none !important;
         }
       `);
@@ -763,6 +840,7 @@
       { key: 'hideEndCards', label: 'Hide video endcards', onToggle: updateCleanPlayerCSS },
       { key: 'hideWatermark', label: 'Hide channel watermark', onToggle: updateCleanPlayerCSS },
       { key: 'hideShorts', label: 'Hide Shorts (home & search)', onToggle: updateCleanPlayerCSS },
+      { key: 'hidePremium', label: 'Hide members & premium', onToggle: updateCleanPlayerCSS },
     ];
 
     for (const item of toggles) {
