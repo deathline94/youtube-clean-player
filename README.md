@@ -29,6 +29,8 @@ or [Tampermonkey](https://www.tampermonkey.net/). Then install the script:
   set manually in the gear menu before going fullscreen.
 - Hides endcards, info card teasers and the channel watermark with plain
   CSS. Each one has its own toggle.
+- Hides end-of-video suggested video walls inside the player (both the modern
+  3-card grid and classic videowall) with pure CSS.
 - Hides Shorts shelves and Short cards on the homepage and in search results
   with pure CSS.
 - Hides members-only videos, "Get more from memberships" shelves, paid movies,

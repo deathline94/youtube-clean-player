@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Pause Autoplay, Force Quality & Clean Player
 // @namespace    https://github.com/deathline94
-// @version      1.10.0
-// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts from search/homepage, members-only and premium content, endcards, info cards and channel watermark. Lightweight, no bloat.
+// @version      1.11.0
+// @description  Stop YouTube autoplay while still buffering, lock default video quality (1080p/4K/8K) with fullscreen auto-switch, keep playlists and mixes autoplaying, set videos per row, hide Shorts from search/homepage, members-only and premium content, endcards, end-of-video suggestions, info cards and channel watermark. Lightweight, no bloat.
 // @author       deathline94
 // @license      MIT
 // @copyright    2026, deathline94 (https://github.com/deathline94)
@@ -28,6 +28,7 @@
     pauseAutoplay: true,
     allowPlaylistAutoplay: true,
     hideEndCards: true,
+    hideEndSuggestions: true,
     hideWatermark: true,
     hideShorts: true,
     hidePremium: true,
@@ -95,6 +96,10 @@
         typeof src.hideEndCards === 'boolean'
           ? src.hideEndCards
           : DEFAULT_CONFIG.hideEndCards,
+      hideEndSuggestions:
+        typeof src.hideEndSuggestions === 'boolean'
+          ? src.hideEndSuggestions
+          : DEFAULT_CONFIG.hideEndSuggestions,
       hideWatermark:
         typeof src.hideWatermark === 'boolean'
           ? src.hideWatermark
@@ -240,8 +245,28 @@
         #movie_player .ytp-ce-expanding-image,
         #movie_player .ytp-ce-hide-button-container,
         #movie_player .ytp-cards-teaser,
-        #movie_player .ytp-cards-button,
-        #movie_player .ytp-endscreen-content {
+        #movie_player .ytp-cards-button {
+          display: none !important;
+          visibility: hidden !important;
+          pointer-events: none !important;
+        }
+      `);
+    }
+
+    if (config.hideEndSuggestions) {
+      rules.push(`
+        #movie_player.ended-mode .ytp-fullscreen-grid,
+        #movie_player.ended-mode .ytp-fullscreen-grid-stills-container,
+        #movie_player.ended-mode .ytp-modern-videowall-still,
+        #movie_player .html5-endscreen,
+        #movie_player .videowall-endscreen,
+        #movie_player .modern-videowall-endscreen,
+        #movie_player .ytp-endscreen-content,
+        #movie_player .ytp-modern-endscreen-content,
+        #movie_player .ytp-endscreen-previous,
+        #movie_player .ytp-endscreen-next,
+        #movie_player .ytp-videowall-still,
+        #movie_player .ytp-watch-again-on-youtube-endscreen-more-videos-container {
           display: none !important;
           visibility: hidden !important;
           pointer-events: none !important;
@@ -838,6 +863,7 @@
       { key: 'pauseAutoplay', label: 'Pause video autoplay' },
       { key: 'allowPlaylistAutoplay', label: 'Autoplay playlists & mixes' },
       { key: 'hideEndCards', label: 'Hide video endcards', onToggle: updateCleanPlayerCSS },
+      { key: 'hideEndSuggestions', label: 'Hide end-of-video suggestions', onToggle: updateCleanPlayerCSS },
       { key: 'hideWatermark', label: 'Hide channel watermark', onToggle: updateCleanPlayerCSS },
       { key: 'hideShorts', label: 'Hide Shorts (home & search)', onToggle: updateCleanPlayerCSS },
       { key: 'hidePremium', label: 'Hide members & premium', onToggle: updateCleanPlayerCSS },
